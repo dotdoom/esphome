@@ -476,13 +476,24 @@ void RATGDOComponent::cancel_position_sync_callbacks() {
 }
 
 void RATGDOComponent::light_on() {
-  this->light_state = LightState::ON;
+  // Some openers treat the discrete light command as a toggle, so sending it
+  // when the light already matches the target state flips it the wrong way.
+  if (*this->light_state == LightState::ON) {
+    return;
+  }
   this->protocol_->light_action(LightAction::ON);
+  // The opener does not broadcast status for light changes, so query
+  // (as homekit-ratgdo32 does) to learn the outcome in ~1s instead of
+  // up to 5 minutes.
+  this->set_timeout(500, [this]() { this->query_status(); });
 }
 
 void RATGDOComponent::light_off() {
-  this->light_state = LightState::OFF;
+  if (*this->light_state == LightState::OFF) {
+    return;
+  }
   this->protocol_->light_action(LightAction::OFF);
+  this->set_timeout(500, [this]() { this->query_status(); });
 }
 
 LightState RATGDOComponent::get_light_state() const {
