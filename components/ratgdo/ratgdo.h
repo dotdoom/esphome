@@ -82,7 +82,6 @@ class RATGDOComponent : public Component {
   void received(const DoorState door_state);
   void received(const LightState light_state);
   void received(const LockState lock_state);
-  void received(const LightAction light_action);
   void received(const Openings openings);
 
   // door
@@ -93,6 +92,7 @@ class RATGDOComponent : public Component {
 
   void door_action(DoorAction action);
   void smart_door_action(DoorAction target_direction);
+  void toggle_and_verify(DoorAction target_direction);
   void door_move_to_position(float position);
   void set_door_position(float door_position) {
     this->door_position = door_position;

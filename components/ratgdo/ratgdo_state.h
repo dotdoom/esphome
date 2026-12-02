@@ -50,8 +50,6 @@ inline LightState to_LightState(uint8_t t, LightState unknown) {
              : unknown;
 }
 
-LightState light_state_toggle(LightState state);
-
 /// Enum for all states a the lock can be in.
 enum class LockState : uint8_t { UNLOCKED = 0, LOCKED = 1, UNKNOWN = 2 };
 
@@ -70,35 +68,7 @@ inline LockState to_LockState(uint8_t t, LockState unknown) {
 // actions
 enum class LightAction : uint8_t { OFF = 0, ON = 1, TOGGLE = 2, UNKNOWN = 3 };
 
-inline const char* LightAction_to_string(LightAction e) {
-  static const char* const names[] = {"OFF", "ON", "TOGGLE", "UNKNOWN"};
-  auto i = static_cast<uint8_t>(e);
-  return (i <= static_cast<uint8_t>(LightAction::UNKNOWN)) ? names[i]
-                                                           : "UNKNOWN";
-}
-
-inline LightAction to_LightAction(uint8_t t, LightAction unknown) {
-  return (t <= static_cast<uint8_t>(LightAction::UNKNOWN))
-             ? static_cast<LightAction>(t)
-             : unknown;
-}
-
 enum class LockAction : uint8_t { UNLOCK = 0, LOCK = 1, UNKNOWN = 3 };
-
-inline const char* LockAction_to_string(LockAction e) {
-  static const char* const names[] = {"UNLOCK", "LOCK", "UNKNOWN", "UNKNOWN"};
-  auto i = static_cast<uint8_t>(e);
-  return (i <= static_cast<uint8_t>(LockAction::UNKNOWN)) ? names[i]
-                                                          : "UNKNOWN";
-}
-
-inline LockAction to_LockAction(uint8_t t, LockAction unknown) {
-  return (t == static_cast<uint8_t>(LockAction::UNLOCK) ||
-          t == static_cast<uint8_t>(LockAction::LOCK) ||
-          t == static_cast<uint8_t>(LockAction::UNKNOWN))
-             ? static_cast<LockAction>(t)
-             : unknown;
-}
 
 enum class DoorAction : uint8_t {
   CLOSE = 0,
@@ -107,20 +77,6 @@ enum class DoorAction : uint8_t {
   STOP = 3,
   UNKNOWN = 4
 };
-
-inline const char* DoorAction_to_string(DoorAction e) {
-  static const char* const names[] = {"CLOSE", "OPEN", "TOGGLE", "STOP",
-                                      "UNKNOWN"};
-  auto i = static_cast<uint8_t>(e);
-  return (i <= static_cast<uint8_t>(DoorAction::UNKNOWN)) ? names[i]
-                                                          : "UNKNOWN";
-}
-
-inline DoorAction to_DoorAction(uint8_t t, DoorAction unknown) {
-  return (t <= static_cast<uint8_t>(DoorAction::UNKNOWN))
-             ? static_cast<DoorAction>(t)
-             : unknown;
-}
 
 struct Openings {
   uint16_t count;

@@ -318,8 +318,6 @@ void Secplus2::handle_command(const Command& cmd) {
     this->ratgdo_->received(
         to_LightState((cmd.byte2 >> 1) & 1, LightState::UNKNOWN));
     this->ratgdo_->received(to_LockState((cmd.byte2 & 1), LockState::UNKNOWN));
-  } else if (cmd.type == CommandType::LIGHT) {
-    this->ratgdo_->received(to_LightAction(cmd.nibble, LightAction::UNKNOWN));
   } else if (cmd.type == CommandType::OPENINGS) {
     this->ratgdo_->received(Openings{
         static_cast<uint16_t>((cmd.byte1 << 8) | cmd.byte2), cmd.nibble});

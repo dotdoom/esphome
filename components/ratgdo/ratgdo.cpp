@@ -183,19 +183,6 @@ void RATGDOComponent::received(const LockState lock_state) {
   this->lock_state = lock_state;
 }
 
-void RATGDOComponent::received(const LightAction light_action) {
-  ESP_LOGD(TAG, "Light cmd=%s state=%s",
-           LOG_STR_ARG(LightAction_to_string(light_action)),
-           LOG_STR_ARG(LightState_to_string(*this->light_state)));
-  if (light_action == LightAction::OFF) {
-    this->light_state = LightState::OFF;
-  } else if (light_action == LightAction::ON) {
-    this->light_state = LightState::ON;
-  } else if (light_action == LightAction::TOGGLE) {
-    this->light_state = light_state_toggle(*this->light_state);
-  }
-}
-
 void RATGDOComponent::received(const Openings openings) {
   if (openings.flag == 0 || *this->openings != 0) {
     this->openings = openings.count;
@@ -300,6 +287,41 @@ void RATGDOComponent::cancel_door_state_expiry() {
   this->cancel_timeout(TIMEOUT_DOOR_STATE_EXPIRY);
 }
 
+void RATGDOComponent::toggle_and_verify(DoorAction target_direction) {
+  // TOGGLE reverses the last movement; verify it went the requested way
+  // (as observed by the opener), otherwise stop and toggle again.
+  DoorState expected_motion = (target_direction == DoorAction::OPEN)
+                                  ? DoorState::OPENING
+                                  : DoorState::CLOSING;
+  DoorState opposite_motion = (target_direction == DoorAction::OPEN)
+                                  ? DoorState::CLOSING
+                                  : DoorState::OPENING;
+
+  this->door_action(DoorAction::TOGGLE);
+
+  this->on_door_state(
+      [this, target_direction, expected_motion, opposite_motion](DoorState s) {
+        if (s == opposite_motion) {
+          // Wrong direction! Stop it.
+          ESP_LOGW(TAG, "Toggle went the wrong way. Stopping...");
+          this->door_action(DoorAction::STOP);
+
+          // Once stopped, toggle again to go the right way
+          this->on_door_state([this](DoorState s2) {
+            if (s2 == DoorState::STOPPED) {
+              ESP_LOGD(TAG, "Stopped. Toggling again for correct direction.");
+              this->door_action(DoorAction::TOGGLE);
+            }
+          });
+        } else if (s != expected_motion &&
+                   (s == DoorState::OPEN || s == DoorState::CLOSED)) {
+          // Toggle had no effect, or we missed the motion packets and the door
+          // already reached its destination; ask the opener directly.
+          this->query_status();
+        }
+      });
+}
+
 void RATGDOComponent::smart_door_action(DoorAction target_direction) {
   // target_direction must be OPEN or CLOSE
   if (target_direction != DoorAction::OPEN &&
@@ -307,52 +329,35 @@ void RATGDOComponent::smart_door_action(DoorAction target_direction) {
     return;
   }
 
-  DoorState expected_state = (target_direction == DoorAction::OPEN)
-                                 ? DoorState::OPENING
-                                 : DoorState::CLOSING;
-  DoorState opposite_state = (target_direction == DoorAction::OPEN)
-                                 ? DoorState::CLOSING
-                                 : DoorState::OPENING;
+  const DoorState target_stationary = (target_direction == DoorAction::OPEN)
+                                          ? DoorState::OPEN
+                                          : DoorState::CLOSED;
+  if (*this->door_state == target_stationary) {
+    // This opener ignores redundant commands, so transmitting one is
+    // pointless; query instead, to heal a stale observation.
+    ESP_LOGD(TAG, "Already %s, querying status instead.",
+             LOG_STR_ARG(DoorState_to_string(target_stationary)));
+    this->query_status();
+    return;
+  }
 
-  // 1. Try the discrete command first
-  this->door_action(target_direction);
+  if (target_direction == DoorAction::CLOSE) {
+    // Measured on this opener: the discrete CLOSE nibble is always ignored.
+    this->toggle_and_verify(DoorAction::CLOSE);
+    return;
+  }
 
-  // 2. Set a timeout to check if it worked
-  this->set_timeout(
-      2000, [this, target_direction, expected_state, opposite_state]() {
-        if (*this->door_state == expected_state ||
-            (*this->door_state == DoorState::OPEN &&
-             target_direction == DoorAction::OPEN) ||
-            (*this->door_state == DoorState::CLOSED &&
-             target_direction == DoorAction::CLOSE)) {
-          // It worked (or is already at destination)
-          return;
-        }
-
-        ESP_LOGW(TAG, "Discrete %s command ignored. Falling back to TOGGLE...",
-                 target_direction == DoorAction::OPEN ? "OPEN" : "CLOSE");
-
-        // 3. Fallback: Send a TOGGLE
-        this->door_action(DoorAction::TOGGLE);
-
-        // 4. Check what the toggle did
-        this->on_door_state([this, target_direction, expected_state,
-                             opposite_state](DoorState s) {
-          if (s == opposite_state) {
-            // Wrong direction! Stop it.
-            ESP_LOGW(TAG, "Toggle went the wrong way. Stopping...");
-            this->door_action(DoorAction::STOP);
-
-            // Once stopped, toggle again to go the right way
-            this->on_door_state([this](DoorState s2) {
-              if (s2 == DoorState::STOPPED) {
-                ESP_LOGD(TAG, "Stopped. Toggling again for correct direction.");
-                this->door_action(DoorAction::TOGGLE);
-              }
-            });
-          }
-        });
-      });
+  // The discrete OPEN nibble is honored by this opener. If OPENING is not
+  // reported within 2s (stale state, missed packet), fall back to TOGGLE.
+  this->door_action(DoorAction::OPEN);
+  this->set_timeout(2000, [this]() {
+    if (*this->door_state == DoorState::OPENING ||
+        *this->door_state == DoorState::OPEN) {
+      return;
+    }
+    ESP_LOGW(TAG, "Discrete OPEN command ignored. Falling back to TOGGLE...");
+    this->toggle_and_verify(DoorAction::OPEN);
+  });
 }
 
 void RATGDOComponent::door_open() {
