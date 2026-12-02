@@ -64,10 +64,13 @@ sensor:
     type: distance
     name: "Vehicle distance actual"
     unit_of_measurement: "mm"
-    internal: true
+    device_class: distance
+    state_class: measurement
+    entity_category: diagnostic
+    # ToF loop measures at ~10Hz; publish on change, at most this often
     filters:
-      - throttle: 1ms
-      - heartbeat: 1ms
+      - throttle: 1s
+      - heartbeat: 60s
   - platform: adc
     pin: GPIO34
     name: "Voltage"
