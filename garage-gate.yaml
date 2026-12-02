@@ -85,12 +85,10 @@ lock:
   - platform: ratgdo
     name: "Lock remotes"
 
+status_led:
+  pin: GPIO2
+
 switch:
-  - platform: ratgdo
-    type: led
-    pin: GPIO2
-    name: "LED"
-    entity_category: config
   - platform: ratgdo
     type: led
     pin: GPIO23
